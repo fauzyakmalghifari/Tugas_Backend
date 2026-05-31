@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manajemen Produk</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #f0f4f8; color: #333; }
+
+        .header {
+            background: #1565c0;
+            color: white;
+            padding: 18px 0;
+            text-align: center;
+        }
+        .header h1 { font-size: 22px; }
+
+        .container { max-width: 900px; margin: 24px auto; padding: 0 16px; }
+
+        .card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+        }
+        .card h2 { font-size: 17px; color: #1565c0; margin-bottom: 16px; }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+        label { font-size: 13px; font-weight: bold; color: #555; display: block; margin-bottom: 4px; }
+        input {
+            width: 100%; padding: 8px 10px; border: 1px solid #ccc;
+            border-radius: 5px; font-size: 14px;
+        }
+        input:focus { outline: none; border-color: #1565c0; }
+
+        .form-actions { margin-top: 14px; display: flex; gap: 8px; }
+        .btn {
+            padding: 9px 20px; border: none; border-radius: 5px;
+            cursor: pointer; font-size: 14px; font-weight: bold;
+        }
+        .btn-primary { background: #1565c0; color: white; }
+        .btn-primary:hover { background: #1256a8; }
+        .btn-secondary { background: #ccc; color: #333; }
+        .btn-secondary:hover { background: #bbb; }
+
+        table { width: 100%; border-collapse: collapse; }
+        th {
+            background: #1565c0; color: white;
+            padding: 10px 12px; text-align: left; font-size: 13px;
+        }
+        td { padding: 10px 12px; border-bottom: 1px solid #e0e0e0; font-size: 14px; }
+        tr:hover { background: #e8f0fe; }
+
+        .btn-edit, .btn-delete {
+            padding: 5px 12px; border: none; border-radius: 4px;
+            cursor: pointer; font-size: 12px; font-weight: bold;
+        }
+        .btn-edit { background: #42a5f5; color: white; }
+        .btn-edit:hover { background: #1e88e5; }
+        .btn-delete { background: #e53935; color: white; }
+        .btn-delete:hover { background: #c62828; }
+
+        .empty { text-align: center; color: #999; padding: 30px 0; }
+
+        .toast {
+            position: fixed; bottom: 20px; right: 20px;
+            padding: 12px 20px; border-radius: 6px;
+            color: white; font-size: 14px;
+            opacity: 0; transition: opacity 0.3s;
+        }
+        .toast.show { opacity: 1; }
+        .toast.success { background: #2e7d32; }
+        .toast.error { background: #c62828; }
+
+        @media (max-width: 600px) {
+            .form-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>Warung Makanan</h1>
+</div>
+
+<div class="container">
+    <!-- Form -->
+    <div class="card">
+        <h2 id="formTitle">Tambah Produk</h2>
+        <form id="produkForm">
+            <input type="hidden" id="produkId">
+            <div class="form-grid">
+                <div>
+                    <label for="name">Nama Produk</label>
+                    <input type="text" id="name" placeholder="Contoh: Nasi Goreng" required>
+                </div>
+                <div>
+                    <label for="price">Harga (Rp)</label>
+                    <input type="number" id="price" placeholder="Contoh: 15000" required>
+                </div>
+                <div>
+                    <label for="stock">Stok</label>
+                    <input type="number" id="stock" placeholder="Contoh: 50" required>
+                </div>
+                <div>
+                    <label for="category">Kategori</label>
+                    <input type="text" id="category" placeholder="Contoh: Makanan" required>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="btnSubmit">Simpan</button>
+                <button type="button" class="btn btn-secondary" id="btnCancel" style="display:none;" onclick="resetForm()">Batal</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Tabel -->
+    <div class="card">
+        <h2>Daftar Produk</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Nama</th>
+                    <th>Harga</th>
+                    <th>Stok</th>
+                    <th>Kategori</th>
+                    <th>Aksi</th>
+                </tr>
+            </thead>
+            <tbody id="produkBody">
+                <tr><td colspan="6" class="empty">Memuat data...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const API = '/api/products';
+
+document.addEventListener('DOMContentLoaded', loadProducts);
+
+document.getElementById('produkForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('produkId').value;
+    const data = {
+        name: document.getElementById('name').value,
+        price: parseInt(document.getElementById('price').value),
+        stock: parseInt(document.getElementById('stock').value),
+        category: document.getElementById('category').value
+    };
+    try {
+        const url = id ? `${API}/${id}` : API;
+        const method = id ? 'PUT' : 'POST';
+        const res = await fetch(url, {
+            method, headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        const result = await res.json();
+        showToast(result.message, 'success');
+        resetForm();
+        loadProducts();
+    } catch { showToast('Terjadi kesalahan!', 'error'); }
+});
+
+async function loadProducts() {
+    try {
+        const res = await fetch(API);
+        const products = await res.json();
+        const tbody = document.getElementById('produkBody');
+        if (products.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="empty">Belum ada produk</td></tr>';
+            return;
+        }
+        tbody.innerHTML = products.map(p => `
+            <tr>
+                <td>${p.id}</td>
+                <td>${p.name}</td>
+                <td>Rp ${p.price.toLocaleString('id-ID')}</td>
+                <td>${p.stock}</td>
+                <td>${p.category}</td>
+                <td>
+                    <button class="btn-edit" onclick="editProduct(${p.id},'${p.name}',${p.price},${p.stock},'${p.category}')">Edit</button>
+                    <button class="btn-delete" onclick="deleteProduct(${p.id})">Hapus</button>
+                </td>
+            </tr>
+        `).join('');
+    } catch { document.getElementById('produkBody').innerHTML = '<tr><td colspan="6" class="empty">Gagal memuat data</td></tr>'; }
+}
+
+function editProduct(id, name, price, stock, category) {
+    document.getElementById('produkId').value = id;
+    document.getElementById('name').value = name;
+    document.getElementById('price').value = price;
+    document.getElementById('stock').value = stock;
+    document.getElementById('category').value = category;
+    document.getElementById('formTitle').textContent = 'Edit Produk #' + id;
+    document.getElementById('btnSubmit').textContent = 'Update';
+    document.getElementById('btnCancel').style.display = 'inline-block';
+}
+
+async function deleteProduct(id) {
+    if (!confirm('Yakin ingin menghapus produk ini?')) return;
+    try {
+        const res = await fetch(`${API}/${id}`, { method: 'DELETE' });
+        const result = await res.json();
+        showToast(result.message, 'success');
+        loadProducts();
+    } catch { showToast('Gagal menghapus!', 'error'); }
+}
+
+function resetForm() {
+    document.getElementById('produkForm').reset();
+    document.getElementById('produkId').value = '';
+    document.getElementById('formTitle').textContent = 'Tambah Produk';
+    document.getElementById('btnSubmit').textContent = 'Simpan';
+    document.getElementById('btnCancel').style.display = 'none';
+}
+
+function showToast(msg, type) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = `toast show ${type}`;
+    setTimeout(() => t.className = 'toast', 3000);
+}
+</script>
+
+</body>
+</html>
